@@ -1,0 +1,1590 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>หัวลำโพง: จากทุ่งสู่ทาง | จอโปรเจกเตอร์</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Prompt', sans-serif;
+      background-color: #000000;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* พื้นที่ Projection Mapping Container */
+    #mappingStage {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 100vw;
+      height: 100vh;
+      transform: translate(-50%, -50%) scale(1);
+      overflow: hidden;
+      transition: border-radius 0.25s ease;
+    }
+
+    #mappingStage.shape-circle {
+      width: min(100vw, 100vh);
+      height: min(100vw, 100vh);
+      border-radius: 50%;
+    }
+
+    #mappingStage.shape-rect {
+      width: 100vw;
+      height: 100vh;
+      border-radius: 0px;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen bg-black text-white relative">
+
+  <!-- กล้องเว็บแคมซ่อนไว้เป็นพื้นหลัง -->
+  <video id="webcamVideo" class="hidden" playsinline autoplay muted></video>
+
+  <!-- พื้นที่ฉายโปรเจกเตอร์ที่สามารถปรับ Mapping (วงกลม / สี่เหลี่ยม / ขนาด / ตำแหน่ง) -->
+  <div id="mappingStage" class="shape-rect">
+    <canvas id="projectorCanvas" class="w-full h-full block"></canvas>
+    <!-- ขอบฟุ้ง (Edge Feather) สำหรับโปรเจกเตอร์ -->
+    <div id="featherOverlay" class="fixed inset-0 pointer-events-none"></div>
+
+    <!-- ป้ายแจ้งเตือนเมื่อมีดอกลำโพงใหม่ถูกส่งเข้ามา -->
+    <div id="incomingAlertToast" class="fixed top-6 left-1/2 -translate-x-1/2 z-40 px-5 py-2.5 rounded-full bg-gradient-to-r from-pink-500/90 via-amber-400/95 to-emerald-400/90 text-slate-950 font-extrabold text-sm sm:text-base shadow-[0_0_30px_rgba(244,114,182,0.75)] border-2 border-white opacity-0 -translate-y-4 pointer-events-none transition-all duration-300 whitespace-nowrap">
+      ได้รับดอกลำโพงใหม่ ลอยขึ้นสู่จอโปรเจกเตอร์แล้ว! 🌸
+    </div>
+
+    <!-- กรอบข้อความก้อนเมฆของตัวละครตอบสนองต่อดอกไม้ (ไทย + อังกฤษ) -->
+    <div id="projectorSpeechBubble" class="fixed top-[10%] sm:top-[12%] left-1/2 -translate-x-1/2 z-30 max-w-[90vw] sm:max-w-lg bg-white/95 backdrop-blur-xl border-2 border-pink-300/90 rounded-[36px] px-6 py-4 shadow-[0_14px_42px_rgba(244,114,182,0.45)] text-center opacity-0 scale-90 pointer-events-none transition-all duration-300">
+      <div class="w-8 h-8 rounded-full bg-white/95 border-t-2 border-l-2 border-pink-300/70 absolute -top-3.5 left-10"></div>
+      <div class="w-10 h-10 rounded-full bg-white/95 border-t-2 border-r-2 border-pink-300/70 absolute -top-4 right-12"></div>
+      <p id="projQuoteTh" class="relative z-10 text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
+        เย้~ มีเพื่อนมาเพิ่มอีกแล้วค้าบบบ! 🥳🌸
+      </p>
+      <p id="projQuoteEn" class="relative z-10 text-xs sm:text-sm font-semibold text-slate-600 leading-snug mt-1">
+        Yayyy~ Another flower friend has joined us! 🥳🌸
+      </p>
+      <div class="flex flex-col items-center absolute -bottom-5 left-1/2 -translate-x-1/2 gap-1">
+        <span class="w-3.5 h-3.5 rounded-full bg-white border border-pink-300 shadow"></span>
+        <span class="w-2 h-2 rounded-full bg-white border border-pink-300 shadow"></span>
+      </div>
+    </div>
+
+    <!-- ข้อความสุ่มลอยขึ้นเองบนจอโปรเจกเตอร์เป็นระยะให้ดูมีชีวิตชีวา -->
+    <div id="projectorAmbientSpeech" class="fixed bottom-[11%] sm:bottom-[13%] left-1/2 -translate-x-1/2 z-30 max-w-[88vw] sm:max-w-md bg-white/90 backdrop-blur-lg border border-amber-300/90 rounded-[28px] px-5 py-3 shadow-[0_10px_30px_rgba(251,191,36,0.35)] text-center opacity-0 translate-y-2 pointer-events-none transition-all duration-500">
+      <p id="ambientQuoteTh" class="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
+        วันนี้หัวลำโพงสดใสจังเลยน้าา~ 🚂🌸
+      </p>
+      <p id="ambientQuoteEn" class="text-[10px] sm:text-xs font-medium text-slate-600 leading-snug mt-0.5">
+        Hua Lamphong feels so bright and cheerful today~ 🚂🌸
+      </p>
+    </div>
+
+    <!-- การ์ด QR Code บนหน้าจอฉาย เพื่อให้ผู้ชมใช้มือถือสแกนเปิดเว็บระบายสี -->
+    <div id="qrCodeOverlayCard" class="fixed bottom-5 left-5 z-40 bg-white/95 backdrop-blur-xl border-2 border-pink-300/90 rounded-3xl p-3 sm:p-3.5 shadow-[0_14px_38px_rgba(244,114,182,0.42)] flex items-center gap-3 text-slate-900 transition-all duration-300">
+      <div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white p-1.5 border border-pink-200 flex items-center justify-center shrink-0 overflow-hidden">
+        <img id="qrCodeImage" alt="QR Code สแกนระบายสี" class="w-full h-full object-contain block" />
+        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <span class="w-6 h-6 rounded-full bg-white/95 border border-pink-300 flex items-center justify-center text-xs shadow">🌸</span>
+        </div>
+      </div>
+      <div class="pr-1 max-w-[155px] sm:max-w-[180px]">
+        <div class="flex items-center gap-1.5">
+          <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-pink-600">Scan to Color</span>
+        </div>
+        <p class="text-xs sm:text-sm font-extrabold text-slate-900 leading-tight mt-0.5">
+          สแกน QR Code เพื่อระบายสีดอกลำโพง 🐮🎨
+        </p>
+        <p class="text-[10px] text-slate-600 leading-snug mt-1">
+          ระบายเสร็จแล้วกดส่ง ดอกไม้จะลอยขึ้นจอนี้ทันที!
+        </p>
+        <div class="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-slate-800">
+          <span>ห้อง:</span>
+          <span id="qrRoomCodeBadge">HUALAMPHONG</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ปุ่มเปิด/ปิดแผงตั้งค่า Projection Mapping มุมขวาล่าง -->
+  <button id="toggleMappingBtn" title="ตั้งค่า Projection Mapping" class="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-full bg-white/10 hover:bg-amber-400 hover:text-slate-950 backdrop-blur-md border border-white/20 text-white/80 text-xs font-semibold transition cursor-pointer shadow-lg">
+    🎛️ Mapping
+  </button>
+
+  <!-- แผงควบคุม Projection Mapping -->
+  <aside id="mappingPanel" class="fixed bottom-16 right-4 z-50 w-72 sm:w-80 bg-slate-950/90 backdrop-blur-xl border border-amber-400/35 rounded-3xl p-4 shadow-2xl hidden flex-col gap-3.5 text-xs">
+    <div class="flex items-center justify-between border-b border-white/10 pb-2">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="font-bold text-amber-300">ตั้งค่า Projection Mapping</span>
+      </div>
+      <button id="closeMappingBtn" class="text-white/60 hover:text-white text-sm cursor-pointer">✕</button>
+    </div>
+
+    <!-- เลือกรูปทรงหน้าจอฉาย: สี่เหลี่ยม หรือ วงกลม -->
+    <div class="space-y-1.5">
+      <label class="text-white/80 font-medium block">รูปทรงหน้าจอฉาย (Mask Shape):</label>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="shapeRectBtn" class="py-2 rounded-xl bg-amber-400 text-slate-950 font-bold shadow cursor-pointer">
+          ▭ สี่เหลี่ยม
+        </button>
+        <button id="shapeCircleBtn" class="py-2 rounded-xl bg-white/10 text-white hover:bg-white/20 font-medium cursor-pointer">
+          ⬤ วงกลม
+        </button>
+      </div>
+    </div>
+
+    <!-- ปรับขนาด (Scale) -->
+    <div class="space-y-1">
+      <div class="flex justify-between text-white/80">
+        <span>ขนาดพื้นที่ฉาย (Scale)</span>
+        <span id="mapScaleVal" class="text-amber-300 font-bold">100%</span>
+      </div>
+      <input id="mapScaleSlider" type="range" min="30" max="150" value="100" class="w-full accent-amber-400 cursor-pointer" />
+    </div>
+
+    <!-- ปรับตำแหน่งแกน X (ซ้าย-ขวา) -->
+    <div class="space-y-1">
+      <div class="flex justify-between text-white/80">
+        <span>เลื่อนซ้าย-ขวา (Offset X)</span>
+        <span id="mapXVal" class="text-amber-300 font-bold">0px</span>
+      </div>
+      <input id="mapXSlider" type="range" min="-400" max="400" value="0" class="w-full accent-amber-400 cursor-pointer" />
+    </div>
+
+    <!-- ปรับตำแหน่งแกน Y (ขึ้น-ลง) -->
+    <div class="space-y-1">
+      <div class="flex justify-between text-white/80">
+        <span>เลื่อนขึ้น-ลง (Offset Y)</span>
+        <span id="mapYVal" class="text-amber-300 font-bold">0px</span>
+      </div>
+      <input id="mapYSlider" type="range" min="-300" max="300" value="0" class="w-full accent-amber-400 cursor-pointer" />
+    </div>
+
+    <!-- ปรับความฟุ้งของขอบ (Edge Feather) -->
+    <div class="space-y-1">
+      <div class="flex justify-between text-white/80">
+        <span>ขอบฟุ้งกลืนฉาก (Edge Feather)</span>
+        <span id="mapFeatherVal" class="text-amber-300 font-bold">0px</span>
+      </div>
+      <input id="mapFeatherSlider" type="range" min="0" max="120" value="0" class="w-full accent-amber-400 cursor-pointer" />
+    </div>
+
+    <!-- ตั้งค่าจำนวนดอกไม้สุ่มสูงสุดบนจอ -->
+    <div class="space-y-1 border-t border-white/10 pt-2">
+      <div class="flex justify-between text-white/80">
+        <span>จำนวนดอกไม้สุ่มสูงสุดบนจอ</span>
+        <span id="maxAmbientVal" class="text-pink-300 font-bold">5 ดอก</span>
+      </div>
+      <input id="maxAmbientSlider" type="range" min="0" max="20" value="5" class="w-full accent-pink-400 cursor-pointer" />
+    </div>
+
+    <!-- ตั้งค่าความเร็วการลอยของดอกไม้ -->
+    <div class="space-y-1">
+      <div class="flex justify-between text-white/80">
+        <span>ความเร็วการลอยของดอกไม้</span>
+        <span id="floatSpeedVal" class="text-sky-300 font-bold">1.0x (นุ่มนวล)</span>
+      </div>
+      <input id="floatSpeedSlider" type="range" min="3" max="25" value="10" class="w-full accent-sky-400 cursor-pointer" />
+    </div>
+
+    <!-- เลือกรูปแบบการลอยของดอกไม้ -->
+    <div class="space-y-1">
+      <label class="text-white/80 font-medium block">รูปแบบการลอย (Float Pattern):</label>
+      <div class="grid grid-cols-3 gap-1.5">
+        <button data-float-mode="drift" class="float-mode-btn py-1.5 rounded-xl bg-sky-400 text-slate-950 font-bold shadow cursor-pointer">
+          ลอยผ่านจอ
+        </button>
+        <button data-float-mode="rise" class="float-mode-btn py-1.5 rounded-xl bg-white/10 text-white hover:bg-white/20 font-medium cursor-pointer">
+          ลอยขึ้นฟ้า
+        </button>
+        <button data-float-mode="orbit" class="float-mode-btn py-1.5 rounded-xl bg-white/10 text-white hover:bg-white/20 font-medium cursor-pointer">
+          วนรอบตัวละคร
+        </button>
+      </div>
+    </div>
+
+    <!-- ปุ่มเสริมหน้างาน -->
+    <div class="grid grid-cols-2 gap-2 pt-1 border-t border-white/10">
+      <button id="resetMapBtn" class="py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-medium cursor-pointer">
+        รีเซ็ตตำแหน่ง
+      </button>
+      <button id="fullscreenBtn" class="py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/40 text-emerald-200 font-bold cursor-pointer">
+        ⛶ เต็มจอ (F11)
+      </button>
+    </div>
+
+    <!-- ตั้งค่า QR Code สำหรับให้ผู้เข้าชมสแกนข้ามอุปกรณ์ -->
+    <div class="space-y-1.5 pt-2 border-t border-white/10">
+      <div class="flex items-center justify-between">
+        <span class="text-amber-300 font-bold">📱 QR Code เว็บระบายสี</span>
+        <button id="toggleQrCardBtn" class="px-2 py-0.5 rounded-lg bg-pink-500/30 hover:bg-pink-500/50 border border-pink-400/40 text-pink-200 font-semibold cursor-pointer">
+          แสดง QR
+        </button>
+      </div>
+      <input id="coloringUrlInput" type="url" placeholder="วางลิงก์เว็บ coloring.html (ถ้าโฮสต์ออนไลน์)" class="w-full px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder-white/40 text-[11px] focus:outline-none focus:border-amber-400" />
+      <div class="flex items-center gap-1.5">
+        <button id="applyQrUrlBtn" class="flex-1 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold cursor-pointer">
+          อัปเดต QR Code
+        </button>
+        <button id="copyColoringLinkBtn" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-medium cursor-pointer">
+          คัดลอกลิงก์
+        </button>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between text-[11px] text-white/60 pt-1">
+      <span id="flowerCounter">ดอกไม้บนจอ: 0 ดอก</span>
+      <button id="clearWallBtn" class="text-rose-300 hover:underline cursor-pointer">ล้างดอกไม้บนจอ</button>
+    </div>
+  </aside>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, onSnapshot, query, deleteDoc, doc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const LOGICAL_SIZE = 500;
+    const urlParams = new URLSearchParams(window.location.search);
+
+    const appState = {
+      roomCode: (urlParams.get('room') || 'HUALAMPHONG').toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'HUALAMPHONG',
+      viewMode: 'projector',
+      floatingFlowers: [],
+      seenFlowerIds: new Set(),
+      time: 0,
+      cloudConnected: false,
+      shape: 'rect',
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0,
+      feather: 0,
+      maxAmbientFlowers: 5,
+      floatSpeedMultiplier: 1.0,
+      floatPattern: 'drift'
+    };
+
+    const mappingStage = document.getElementById('mappingStage');
+    const featherOverlay = document.getElementById('featherOverlay');
+    const projectorCanvas = document.getElementById('projectorCanvas');
+    const pCtx = projectorCanvas.getContext('2d');
+    const webcamVideo = document.getElementById('webcamVideo');
+    const incomingAlertToast = document.getElementById('incomingAlertToast');
+    const projectorSpeechBubble = document.getElementById('projectorSpeechBubble');
+    const projQuoteTh = document.getElementById('projQuoteTh');
+    const projQuoteEn = document.getElementById('projQuoteEn');
+
+    const PROJECTOR_QUOTES = [
+      {
+        th: 'เย้~ มีเพื่อนมาเพิ่มอีกแล้วค้าบบบ! 🥳🌸',
+        en: "Yayyy~ Another flower friend has joined us! 🥳🌸"
+      },
+      {
+        th: 'ว้าววว~ ดอกลำโพงของพี่ ๆ สวยจังเลยค้าบ! ผมชอบมากกก 🥺💖',
+        en: "Woooow~ Your angel's trumpet flowers look so pretty! I love them! 🥺💖"
+      },
+      {
+        th: 'ขอบคุณที่มาเติมสีสันให้พวกเรานะค้าบบบ~ ผมมีความสุขจังเลย! 🥰🌈',
+        en: "Thank you for bringing us to life with your colors! I'm so happy! 🥰🌈"
+      },
+      {
+        th: 'ยังมีที่ว่างให้เพื่อนใหม่อีกเยอะเลยน้าา ใครอยากมาเล่นกับผมบ้างค้าบ~ 👉👈💗',
+        en: "There's still room for more flower friends! Who wants to join me? 👉👈💗"
+      },
+      {
+        th: 'ดูสิค้าบบบ! พวกเราเต็มท้องฟ้าไปหมดแล้ววว สวยจังเลยย! 🥹🌸',
+        en: "Look at ussss! We're filling the whole sky! So prettyyy! 🥹🌸"
+      }
+    ];
+
+    const AMBIENT_PROJECTOR_QUOTES = [
+      {
+        th: 'จากทุ่งหญ้าสู่รางรถไฟหัวลำโพง~ ผมกำลังรอเพื่อนใหม่มาช่วยระบายสีนะค้าบ! 🐄🚂',
+        en: "From pasture to Hua Lamphong tracks~ I'm waiting for new friends to color with me! 🐄🚂"
+      },
+      {
+        th: 'ดอกลำโพงลอยดุ๊กดิ๊กไปมาเต็มเลยค้าบบบ~ สดใสสุด ๆ เลย! 🌸✨',
+        en: "Angel's trumpet flowers are floating happily everywhere~ So cheerful! 🌸✨"
+      },
+      {
+        th: 'พี่ ๆ คนไหนกำลังระบายสีอยู่บ้างน้าา ส่งขึ้นมาหาผมได้เลยค้าบ~ 🥺💕',
+        en: "Anyone coloring right now? Send your flower up to me! 🥺💕"
+      },
+      {
+        th: 'งื้ออ~ บรรยากาศวันนี้ละมุนมากเลยค้าบบบ! 🥰🌷',
+        en: "Awww~ Today's atmosphere feels so sweet and cozy! 🥰🌷"
+      }
+    ];
+
+    const projectorAmbientSpeech = document.getElementById('projectorAmbientSpeech');
+    const ambientQuoteTh = document.getElementById('ambientQuoteTh');
+    const ambientQuoteEn = document.getElementById('ambientQuoteEn');
+    let ambientQuoteTimer = null;
+    let lastAmbientQuoteIdx = -1;
+
+    function triggerRandomAmbientQuote() {
+      if (!projectorAmbientSpeech || !ambientQuoteTh || !ambientQuoteEn) return;
+      if (appState.floatingFlowers.length === 0 && !projectorFace.trackedFlower) return;
+      let idx = Math.floor(Math.random() * AMBIENT_PROJECTOR_QUOTES.length);
+      if (idx === lastAmbientQuoteIdx) idx = (idx + 1) % AMBIENT_PROJECTOR_QUOTES.length;
+      lastAmbientQuoteIdx = idx;
+
+      ambientQuoteTh.textContent = AMBIENT_PROJECTOR_QUOTES[idx].th;
+      ambientQuoteEn.textContent = AMBIENT_PROJECTOR_QUOTES[idx].en;
+
+      projectorAmbientSpeech.classList.remove('opacity-0', 'translate-y-2');
+      projectorAmbientSpeech.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(ambientQuoteTimer);
+      ambientQuoteTimer = setTimeout(() => {
+        projectorAmbientSpeech.classList.remove('opacity-100', 'translate-y-0');
+        projectorAmbientSpeech.classList.add('opacity-0', 'translate-y-2');
+      }, 4200);
+    }
+
+    let alertToastTimer = null;
+    let bubbleTimer = null;
+    let lastProjQuoteIdx = -1;
+
+    const EXTRA_FUN_QUOTES = [
+      {
+        th: 'อุ๊ยยย~ สีนี้โดนใจน้องวัวสุด ๆ เลยค้าบบบ! 🥺✨',
+        en: "Oooooh~ This color totally steals my heart! 🥺✨"
+      },
+      {
+        th: 'ลอยดุ๊กดิ๊กขึ้นมาแล้ววว~ ใครวาดเก่งขนาดนี้นะเนี่ย! 🌸🥰',
+        en: "Floating right up nowww~ Who drew this so well?! 🌸🥰"
+      },
+      {
+        th: 'หัวลำโพงวันนี้สดใสขึ้นอีกล้านเท่าเลยค้าบบบ! 🚂💖',
+        en: "Hua Lamphong feels a million times brighter today! 🚂💖"
+      }
+    ];
+
+    function triggerIncomingAlertAndSpeech() {
+      if (incomingAlertToast) {
+        incomingAlertToast.classList.remove('opacity-0', '-translate-y-4');
+        incomingAlertToast.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(alertToastTimer);
+        alertToastTimer = setTimeout(() => {
+          incomingAlertToast.classList.remove('opacity-100', 'translate-y-0');
+          incomingAlertToast.classList.add('opacity-0', '-translate-y-4');
+        }, 3800);
+      }
+
+      if (projectorSpeechBubble && projQuoteTh && projQuoteEn) {
+        const pool = [...PROJECTOR_QUOTES, ...EXTRA_FUN_QUOTES];
+        let idx;
+        if (appState.floatingFlowers.length >= 7 && Math.random() > 0.35) {
+          idx = 4;
+        } else {
+          idx = Math.floor(Math.random() * pool.length);
+          if (idx === lastProjQuoteIdx) idx = (idx + 1) % pool.length;
+        }
+        lastProjQuoteIdx = idx;
+        projQuoteTh.textContent = pool[idx].th;
+        projQuoteEn.textContent = pool[idx].en;
+
+        projectorSpeechBubble.classList.remove('opacity-0', 'scale-90');
+        projectorSpeechBubble.classList.add('opacity-100', 'scale-100');
+        clearTimeout(bubbleTimer);
+        bubbleTimer = setTimeout(() => {
+          projectorSpeechBubble.classList.remove('opacity-100', 'scale-100');
+          projectorSpeechBubble.classList.add('opacity-0', 'scale-90');
+        }, 4800);
+      }
+    }
+
+    const toggleMappingBtn = document.getElementById('toggleMappingBtn');
+    const mappingPanel = document.getElementById('mappingPanel');
+    const closeMappingBtn = document.getElementById('closeMappingBtn');
+    const shapeRectBtn = document.getElementById('shapeRectBtn');
+    const shapeCircleBtn = document.getElementById('shapeCircleBtn');
+    const mapScaleSlider = document.getElementById('mapScaleSlider');
+    const mapXSlider = document.getElementById('mapXSlider');
+    const mapYSlider = document.getElementById('mapYSlider');
+    const mapFeatherSlider = document.getElementById('mapFeatherSlider');
+    const mapScaleVal = document.getElementById('mapScaleVal');
+    const mapXVal = document.getElementById('mapXVal');
+    const mapYVal = document.getElementById('mapYVal');
+    const mapFeatherVal = document.getElementById('mapFeatherVal');
+    const maxAmbientSlider = document.getElementById('maxAmbientSlider');
+    const maxAmbientVal = document.getElementById('maxAmbientVal');
+    const floatSpeedSlider = document.getElementById('floatSpeedSlider');
+    const floatSpeedVal = document.getElementById('floatSpeedVal');
+    const resetMapBtn = document.getElementById('resetMapBtn');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const flowerCounter = document.getElementById('flowerCounter');
+    const clearWallBtn = document.getElementById('clearWallBtn');
+    const qrCodeOverlayCard = document.getElementById('qrCodeOverlayCard');
+    const qrCodeImage = document.getElementById('qrCodeImage');
+    const qrRoomCodeBadge = document.getElementById('qrRoomCodeBadge');
+    const toggleQrCardBtn = document.getElementById('toggleQrCardBtn');
+    const coloringUrlInput = document.getElementById('coloringUrlInput');
+    const applyQrUrlBtn = document.getElementById('applyQrUrlBtn');
+    const copyColoringLinkBtn = document.getElementById('copyColoringLinkBtn');
+    const syncStatusDot = document.getElementById('syncStatusDot');
+
+    function resolveColoringPageUrl(customBaseUrl = '') {
+      const trimmed = (customBaseUrl || '').trim();
+      const fallbackUrl = `https://hualamphong-flower.app/coloring.html?room=${encodeURIComponent(appState.roomCode)}`;
+      let targetUrl = null;
+
+      if (trimmed) {
+        try {
+          targetUrl = new URL(trimmed);
+        } catch (e) {
+          targetUrl = null;
+        }
+      }
+
+      if (!targetUrl) {
+        try {
+          const href = window.location.href || '';
+          if (href.startsWith('http://') || href.startsWith('https://')) {
+            const currentUrl = new URL(href);
+            if (currentUrl.pathname.endsWith('projector.html')) {
+              currentUrl.pathname = currentUrl.pathname.replace(/projector\.html$/, 'coloring.html');
+              targetUrl = currentUrl;
+            } else {
+              targetUrl = new URL('coloring.html', href);
+            }
+          }
+        } catch (e) {
+          targetUrl = null;
+        }
+      }
+
+      if (!targetUrl) {
+        try {
+          targetUrl = new URL(fallbackUrl);
+        } catch (e) {
+          return fallbackUrl;
+        }
+      }
+
+      targetUrl.searchParams.set('room', appState.roomCode);
+      return targetUrl.toString();
+    }
+
+    function updateQrCodeDisplay(customBaseUrl = '') {
+      const finalUrl = resolveColoringPageUrl(customBaseUrl);
+      if (qrRoomCodeBadge) {
+        qrRoomCodeBadge.textContent = appState.roomCode;
+      }
+      if (coloringUrlInput && !coloringUrlInput.value) {
+        coloringUrlInput.value = finalUrl;
+      }
+      if (qrCodeImage) {
+        qrCodeImage.src = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=6&data=${encodeURIComponent(finalUrl)}`;
+      }
+      return finalUrl;
+    }
+
+    if (toggleQrCardBtn && qrCodeOverlayCard) {
+      toggleQrCardBtn.addEventListener('click', () => {
+        const isHidden = qrCodeOverlayCard.classList.toggle('hidden');
+        toggleQrCardBtn.textContent = isHidden ? 'ซ่อนอยู่' : 'แสดง QR';
+      });
+    }
+
+    if (applyQrUrlBtn && coloringUrlInput) {
+      applyQrUrlBtn.addEventListener('click', () => {
+        const updatedUrl = updateQrCodeDisplay(coloringUrlInput.value);
+        coloringUrlInput.value = updatedUrl;
+      });
+    }
+
+    if (copyColoringLinkBtn) {
+      copyColoringLinkBtn.addEventListener('click', () => {
+        const link = updateQrCodeDisplay(coloringUrlInput ? coloringUrlInput.value : '');
+        const tempInput = document.createElement('input');
+        tempInput.value = link;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        copyColoringLinkBtn.textContent = 'คัดลอกแล้ว ✓';
+        setTimeout(() => {
+          copyColoringLinkBtn.textContent = 'คัดลอกลิงก์';
+        }, 2000);
+      });
+    }
+
+    function updateMappingTransform() {
+      mappingStage.style.transform = `translate(calc(-50% + ${appState.offsetX}px), calc(-50% + ${appState.offsetY}px)) scale(${appState.scale})`;
+      if (appState.feather > 0) {
+        featherOverlay.style.boxShadow = `inset 0 0 ${appState.feather}px ${Math.round(appState.feather * 0.6)}px #000000`;
+      } else {
+        featherOverlay.style.boxShadow = 'none';
+      }
+      resizeProjector();
+    }
+
+    function setMappingShape(shape) {
+      appState.shape = shape;
+      if (shape === 'circle') {
+        mappingStage.classList.remove('shape-rect');
+        mappingStage.classList.add('shape-circle');
+        shapeCircleBtn.className = 'py-2 rounded-xl bg-amber-400 text-slate-950 font-bold shadow cursor-pointer';
+        shapeRectBtn.className = 'py-2 rounded-xl bg-white/10 text-white hover:bg-white/20 font-medium cursor-pointer';
+      } else {
+        mappingStage.classList.remove('shape-circle');
+        mappingStage.classList.add('shape-rect');
+        shapeRectBtn.className = 'py-2 rounded-xl bg-amber-400 text-slate-950 font-bold shadow cursor-pointer';
+        shapeCircleBtn.className = 'py-2 rounded-xl bg-white/10 text-white hover:bg-white/20 font-medium cursor-pointer';
+      }
+      setTimeout(resizeProjector, 50);
+    }
+
+    toggleMappingBtn.addEventListener('click', () => {
+      mappingPanel.classList.toggle('hidden');
+      mappingPanel.classList.toggle('flex');
+    });
+
+    closeMappingBtn.addEventListener('click', () => {
+      mappingPanel.classList.add('hidden');
+      mappingPanel.classList.remove('flex');
+    });
+
+    shapeRectBtn.addEventListener('click', () => setMappingShape('rect'));
+    shapeCircleBtn.addEventListener('click', () => setMappingShape('circle'));
+
+    mapScaleSlider.addEventListener('input', (e) => {
+      appState.scale = parseInt(e.target.value, 10) / 100;
+      mapScaleVal.textContent = `${e.target.value}%`;
+      updateMappingTransform();
+    });
+
+    mapXSlider.addEventListener('input', (e) => {
+      appState.offsetX = parseInt(e.target.value, 10);
+      mapXVal.textContent = `${appState.offsetX}px`;
+      updateMappingTransform();
+    });
+
+    mapYSlider.addEventListener('input', (e) => {
+      appState.offsetY = parseInt(e.target.value, 10);
+      mapYVal.textContent = `${appState.offsetY}px`;
+      updateMappingTransform();
+    });
+
+    mapFeatherSlider.addEventListener('input', (e) => {
+      appState.feather = parseInt(e.target.value, 10);
+      mapFeatherVal.textContent = `${appState.feather}px`;
+      updateMappingTransform();
+    });
+
+    maxAmbientSlider.addEventListener('input', (e) => {
+      appState.maxAmbientFlowers = parseInt(e.target.value, 10);
+      maxAmbientVal.textContent = `${appState.maxAmbientFlowers} ดอก`;
+      enforceAmbientFlowerLimit();
+    });
+
+    floatSpeedSlider.addEventListener('input', (e) => {
+      appState.floatSpeedMultiplier = parseInt(e.target.value, 10) / 10;
+      const label = appState.floatSpeedMultiplier < 0.8 ? 'ช้าละมุน' : (appState.floatSpeedMultiplier > 1.5 ? 'พริ้วไว' : 'นุ่มนวล');
+      floatSpeedVal.textContent = `${appState.floatSpeedMultiplier.toFixed(1)}x (${label})`;
+    });
+
+    document.querySelectorAll('.float-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        appState.floatPattern = btn.dataset.floatMode;
+        document.querySelectorAll('.float-mode-btn').forEach(b => {
+          if (b.dataset.floatMode === appState.floatPattern) {
+            b.className = 'float-mode-btn py-1.5 rounded-xl bg-sky-400 text-slate-950 font-bold shadow cursor-pointer';
+          } else {
+            b.className = 'float-mode-btn py-1.5 rounded-xl bg-white/10 text-white hover:bg-white/20 font-medium cursor-pointer';
+          }
+        });
+      });
+    });
+
+    function enforceAmbientFlowerLimit() {
+      let ambientCount = appState.floatingFlowers.filter(f => !f.isUserSubmitted).length;
+      while (ambientCount > appState.maxAmbientFlowers) {
+        const idx = appState.floatingFlowers.findIndex(f => !f.isUserSubmitted);
+        if (idx !== -1) {
+          appState.floatingFlowers.splice(idx, 1);
+          ambientCount--;
+        } else {
+          break;
+        }
+      }
+      updateFlowerCounter();
+    }
+
+    resetMapBtn.addEventListener('click', () => {
+      appState.scale = 1;
+      appState.offsetX = 0;
+      appState.offsetY = 0;
+      appState.feather = 0;
+      appState.floatSpeedMultiplier = 1.0;
+      appState.floatPattern = 'drift';
+      mapScaleSlider.value = 100;
+      mapXSlider.value = 0;
+      mapYSlider.value = 0;
+      mapFeatherSlider.value = 0;
+      floatSpeedSlider.value = 10;
+      mapScaleVal.textContent = '100%';
+      mapXVal.textContent = '0px';
+      mapYVal.textContent = '0px';
+      mapFeatherVal.textContent = '0px';
+      floatSpeedVal.textContent = '1.0x (นุ่มนวล)';
+      document.querySelectorAll('.float-mode-btn').forEach(b => {
+        b.className = b.dataset.floatMode === 'drift'
+          ? 'float-mode-btn py-1.5 rounded-xl bg-sky-400 text-slate-950 font-bold shadow cursor-pointer'
+          : 'float-mode-btn py-1.5 rounded-xl bg-white/10 text-white hover:bg-white/20 font-medium cursor-pointer';
+      });
+      setMappingShape('rect');
+      updateMappingTransform();
+    });
+
+    fullscreenBtn.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    let bc = null;
+    let bcAll = null;
+    let db = null;
+    let currentUser = null;
+    let unsubscribeFirestore = null;
+    let lastPolledTimestamp = 0;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'hualamphong-floating-flowers';
+
+    function setupLocalBroadcast() {
+      if (bc) {
+        try { bc.close(); } catch (e) {}
+      }
+      if (bcAll) {
+        try { bcAll.close(); } catch (e) {}
+      }
+      const channelName = `hualamphong_room_${appState.roomCode}`;
+      if ('BroadcastChannel' in window) {
+        try {
+          bc = new BroadcastChannel(channelName);
+          bc.onmessage = (event) => {
+            handleIncomingSyncMessage(event.data);
+          };
+        } catch (e) {
+          bc = null;
+        }
+        try {
+          bcAll = new BroadcastChannel('hualamphong_room_ALL');
+          bcAll.onmessage = (event) => {
+            handleIncomingSyncMessage(event.data);
+          };
+        } catch (e) {
+          bcAll = null;
+        }
+      }
+    }
+
+    function pollLatestFlowerFallback() {
+      try {
+        const keys = [
+          `hualamphong_latest_flower_${appState.roomCode}`,
+          `hualamphong_sync_${appState.roomCode}`,
+          'hualamphong_latest_flower_GLOBAL'
+        ];
+        for (const key of keys) {
+          const raw = localStorage.getItem(key);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.type === 'ADD_FLOWER' && parsed.dataUrl) {
+            const uniqueKey = parsed.id || `${parsed.createdAt || 0}_${parsed.dataUrl.length}`;
+            const ts = parsed.createdAt || Date.now();
+            if (!appState.seenFlowerIds.has(uniqueKey) && ts >= lastPolledTimestamp - 5000) {
+              appState.seenFlowerIds.add(uniqueKey);
+              lastPolledTimestamp = Math.max(lastPolledTimestamp, ts);
+              spawnFloatingFlower(parsed.dataUrl, true);
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    window.addEventListener('storage', (e) => {
+      const storageKey = `hualamphong_sync_${appState.roomCode}`;
+      const latestKey = `hualamphong_latest_flower_${appState.roomCode}`;
+      const globalKey = 'hualamphong_latest_flower_GLOBAL';
+      if ((e.key === storageKey || e.key === latestKey || e.key === globalKey) && e.newValue) {
+        try {
+          const payload = JSON.parse(e.newValue);
+          handleIncomingSyncMessage(payload);
+        } catch (err) {}
+      }
+    });
+
+    function handleIncomingSyncMessage(msg) {
+      if (!msg || !msg.type) return;
+      if (msg.type === 'ADD_FLOWER' && msg.dataUrl) {
+        const flowerId = msg.id || `sync_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        if (!appState.seenFlowerIds.has(flowerId)) {
+          appState.seenFlowerIds.add(flowerId);
+          spawnFloatingFlower(msg.dataUrl, true);
+        }
+      } else if (msg.type === 'CLEAR_FLOWERS') {
+        appState.floatingFlowers = [];
+        updateFlowerCounter();
+      }
+    }
+
+    async function initCloudSync() {
+      try {
+        if (typeof __firebase_config === 'undefined') return;
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const fbApp = initializeApp(firebaseConfig);
+        const auth = getAuth(fbApp);
+        db = getFirestore(fbApp);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        appState.cloudConnected = true;
+        if (syncStatusDot) {
+          syncStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+        }
+        subscribeToRoomFirestore();
+      } catch (err) {
+        if (syncStatusDot) {
+          syncStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        }
+      }
+    }
+
+    function subscribeToRoomFirestore() {
+      if (!db || !currentUser) return;
+      if (unsubscribeFirestore) unsubscribeFirestore();
+
+      const colRef = collection(
+        db,
+        'artifacts',
+        appId,
+        'public',
+        'data',
+        `flowers_${appState.roomCode}`
+      );
+
+      const q = query(colRef);
+      unsubscribeFirestore = onSnapshot(q, (snapshot) => {
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'added') {
+            const data = change.doc.data();
+            const docId = change.doc.id;
+            if (!appState.seenFlowerIds.has(docId) && data.dataUrl) {
+              appState.seenFlowerIds.add(docId);
+              spawnFloatingFlower(data.dataUrl, true);
+            }
+          }
+        });
+      }, () => {});
+    }
+
+    async function broadcastClearFlowers() {
+      const payload = { type: 'CLEAR_FLOWERS', timestamp: Date.now() };
+      if (bc) bc.postMessage(payload);
+      try {
+        localStorage.setItem(`hualamphong_sync_${appState.roomCode}`, JSON.stringify(payload));
+      } catch (e) {}
+
+      if (db && currentUser) {
+        try {
+          const colRef = collection(
+            db,
+            'artifacts',
+            appId,
+            'public',
+            'data',
+            `flowers_${appState.roomCode}`
+          );
+          const snap = await getDocs(colRef);
+          snap.forEach(async (d) => {
+            await deleteDoc(
+              doc(
+                db,
+                'artifacts',
+                appId,
+                'public',
+                'data',
+                `flowers_${appState.roomCode}`,
+                d.id
+              )
+            );
+          });
+        } catch (err) {}
+      }
+    }
+
+    function buildFrontDaturaPaths() {
+      const cx = LOGICAL_SIZE / 2;
+      const cy = LOGICAL_SIZE / 2;
+      const numPetals = 5;
+      const radius = 212;
+      const petals = [];
+
+      for (let i = 0; i < numPetals; i++) {
+        const rotAngle = (i * Math.PI * 2) / numPetals;
+        const p = new Path2D();
+        p.ellipse(0, -radius * 0.56, radius * 0.36, radius * 0.6, 0, 0, Math.PI * 2);
+
+        const transformed = new Path2D();
+        const mat = new DOMMatrix()
+          .translate(cx, cy)
+          .rotate((rotAngle * 180) / Math.PI);
+        transformed.addPath(p, mat);
+
+        const tipX = cx + Math.sin(rotAngle) * (radius * 1.12);
+        const tipY = cy - Math.cos(rotAngle) * (radius * 1.12);
+        petals.push({
+          path: transformed,
+          baseAngle: rotAngle - Math.PI / 2,
+          tipX,
+          tipY,
+          defaultFill: '#ffffff'
+        });
+      }
+
+      const throat = new Path2D();
+      throat.arc(cx, cy, radius * 0.42, 0, Math.PI * 2);
+
+      const centerCore = new Path2D();
+      centerCore.arc(cx, cy, radius * 0.24, 0, Math.PI * 2);
+
+      const fullMask = new Path2D();
+      petals.forEach(pt => fullMask.addPath(pt.path));
+      fullMask.addPath(throat);
+      fullMask.addPath(centerCore);
+
+      return {
+        cx,
+        cy,
+        radius,
+        petals,
+        throat,
+        centerCore,
+        fullMask,
+        allClickableParts: [
+          ...petals,
+          { path: throat, defaultFill: '#fbcfe8' },
+          { path: centerCore, defaultFill: '#fde047' }
+        ]
+      };
+    }
+
+    const daturaGeo = buildFrontDaturaPaths();
+
+    function drawFrontDaturaLineArt(ctx) {
+      const { cx, cy, petals, throat, centerCore } = daturaGeo;
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      petals.forEach(pt => {
+        ctx.save();
+        ctx.shadowColor = 'rgba(255, 255, 255, 0.92)';
+        ctx.shadowBlur = 8;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 6.5;
+        ctx.stroke(pt.path);
+        ctx.restore();
+
+        ctx.strokeStyle = '#be185d';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(pt.baseAngle) * 42, cy + Math.sin(pt.baseAngle) * 42);
+        ctx.lineTo(pt.tipX, pt.tipY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3.5;
+      ctx.stroke(throat);
+
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 5;
+      ctx.stroke(centerCore);
+
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / 5 + 0.3;
+        const ax = cx + Math.cos(a) * 14;
+        const ay = cy + Math.sin(a) * 14;
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ax, ay, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    let projectorFace = {
+      expression: 'smile',
+      timer: 0,
+      scale: 1,
+      targetScale: 1,
+      lookX: 0,
+      lookY: 0,
+      targetLookX: 0,
+      targetLookY: 0,
+      ringAlpha: 0,
+      ringRadius: 40,
+      trackedFlower: null,
+      glanceFlower: null,
+      nextGlanceTime: 0,
+      blinkTimer: 3.2,
+      isBlinking: false
+    };
+
+    let faceParticles = [];
+
+    function triggerFaceReaction(expr, trackedFlower = null) {
+      projectorFace.expression = expr;
+      projectorFace.targetScale = 1.42;
+      projectorFace.timer = 280;
+      projectorFace.ringAlpha = 0.95;
+      projectorFace.ringRadius = 45;
+      if (trackedFlower) {
+        projectorFace.trackedFlower = trackedFlower;
+      }
+
+      const w = projectorCanvas.width;
+      const h = projectorCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2 - 20;
+
+      for (let i = 0; i < 24; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 4.5 + 2;
+
+        faceParticles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.5,
+          size: Math.random() * 13 + 8,
+          alpha: 1,
+          decay: Math.random() * 0.018 + 0.01,
+          type: Math.random() > 0.45 ? 'sparkle' : 'heart',
+          color: ['#f472b6', '#fbbf24', '#38bdf8', '#fef08a', '#a7f3d0', '#ffffff'][Math.floor(Math.random() * 6)]
+        });
+      }
+    }
+
+    function spawnFloatingFlower(dataUrl, isUserSubmitted = true) {
+      if (isUserSubmitted) {
+        triggerIncomingAlertAndSpeech();
+      }
+      const img = new Image();
+
+      img.onload = () => {
+        const w = projectorCanvas.width || window.innerWidth;
+        const h = projectorCanvas.height || window.innerHeight;
+        const movingRight = Math.random() > 0.5;
+        const startX = movingRight ? -150 : w + 150;
+        const targetX = startX + (movingRight ? w + 300 : -(w + 300));
+        const duration = Math.random() * 14 + 38;
+
+        const newFlower = {
+          img,
+          x: isUserSubmitted ? w * 0.5 + (Math.random() - 0.5) * 140 : startX,
+          y: isUserSubmitted ? h * 0.42 + (Math.random() - 0.5) * 90 : Math.random() * (h * 0.65) + h * 0.18,
+          currentY: h * 0.5,
+          targetX: targetX,
+          startX: isUserSubmitted ? w * 0.5 : startX,
+          progress: isUserSubmitted ? 0.48 : 0,
+          speed: 1 / (duration * 60),
+          size: isUserSubmitted ? Math.random() * 45 + 155 : Math.random() * 40 + 100,
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.004,
+          wobbleFreq: Math.random() * 0.012 + 0.005,
+          wobbleDist: Math.random() * 60 + 25,
+          wobbleOffset: Math.random() * Math.PI * 2,
+          popScale: isUserSubmitted ? 0.35 : 0.01,
+          targetScale: isUserSubmitted ? 1.22 : Math.random() * 0.22 + 0.82,
+          alpha: isUserSubmitted ? 0.5 : 0,
+          vx: (Math.random() - 0.5) * 0.25,
+          vy: (Math.random() - 0.5) * 0.2,
+          breatheSpeed: Math.random() * 0.02 + 0.01,
+          breatheOffset: Math.random() * Math.PI * 2,
+          breatheAmount: Math.random() * 0.1 + 0.05,
+          isUserSubmitted
+        };
+
+        appState.floatingFlowers.push(newFlower);
+
+        if (isUserSubmitted) {
+          const expressions = ['joy', 'starry', 'wow', 'laugh'];
+          triggerFaceReaction(
+            expressions[Math.floor(Math.random() * expressions.length)],
+            newFlower
+          );
+        }
+
+        updateFlowerCounter();
+      };
+
+      img.src = dataUrl;
+    }
+
+    function spawnRandomAmbientFlower() {
+      const currentAmbient = appState.floatingFlowers.filter(f => !f.isUserSubmitted).length;
+      if (currentAmbient >= appState.maxAmbientFlowers) return;
+
+      const canvasPrev = document.createElement('canvas');
+      canvasPrev.width = LOGICAL_SIZE;
+      canvasPrev.height = LOGICAL_SIZE;
+      const cCtx = canvasPrev.getContext('2d');
+
+      cCtx.save();
+      cCtx.clip(daturaGeo.fullMask);
+
+      const pColors = ['#ffffff', '#f472b6', '#c084fc', '#38bdf8', '#fde047', '#6ee7b7'];
+      const chosenColor = pColors[Math.floor(Math.random() * pColors.length)];
+      cCtx.fillStyle = chosenColor;
+      cCtx.fill(daturaGeo.fullMask);
+
+      cCtx.fillStyle = '#fbcfe8';
+      cCtx.fill(daturaGeo.throat);
+
+      cCtx.fillStyle = '#fde047';
+      cCtx.fill(daturaGeo.centerCore);
+
+      cCtx.restore();
+      drawFrontDaturaLineArt(cCtx);
+      spawnFloatingFlower(canvasPrev.toDataURL(), false);
+    }
+
+    function seedStarterFloatingFlowers() {
+      const initialCount = Math.min(3, appState.maxAmbientFlowers);
+      for (let i = 0; i < initialCount; i++) {
+        setTimeout(() => spawnRandomAmbientFlower(), 1000 + i * 2000);
+      }
+    }
+
+    function updateFlowerCounter() {
+      flowerCounter.textContent = `ดอกไม้บนจอ: ${appState.floatingFlowers.length} ดอก`;
+    }
+
+    clearWallBtn.addEventListener('click', () => {
+      appState.floatingFlowers = [];
+      broadcastClearFlowers();
+      updateFlowerCounter();
+    });
+
+    function resizeProjector() {
+      if (!projectorCanvas) return;
+      const rect = mappingStage ? mappingStage.getBoundingClientRect() : null;
+      const nextW = (rect && rect.width > 0) ? Math.round(rect.width) : window.innerWidth;
+      const nextH = (rect && rect.height > 0) ? Math.round(rect.height) : window.innerHeight;
+      if (nextW > 0 && nextH > 0) {
+        projectorCanvas.width = nextW;
+        projectorCanvas.height = nextH;
+      }
+    }
+
+    window.addEventListener('resize', resizeProjector);
+    resizeProjector();
+    requestAnimationFrame(resizeProjector);
+
+    async function initWebcamBackground() {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+          audio: false
+        });
+        webcamVideo.srcObject = stream;
+        await webcamVideo.play();
+      } catch (err) {
+        console.warn('Webcam feed fallback:', err.message);
+      }
+    }
+
+    function drawCentralFace(w, h) {
+      pCtx.save();
+      const cx = w / 2;
+      const cy = h / 2 - 25;
+
+      projectorFace.scale += (projectorFace.targetScale - projectorFace.scale) * 0.1;
+      projectorFace.targetScale += (1.0 - projectorFace.targetScale) * 0.05;
+
+      // ตรวจจับดอกไม้ที่ลอยอยู่บนจอเพื่อให้ตัวละครคอยมองตามอย่างมีชีวิตชีวา
+      let closestDist = Infinity;
+      let closestFlower = null;
+      for (let i = 0; i < appState.floatingFlowers.length; i++) {
+        const fl = appState.floatingFlowers[i];
+        const fy = fl.currentY || fl.y;
+        const d = Math.hypot(fl.x - cx, fy - cy);
+        if (d < closestDist) {
+          closestDist = d;
+          closestFlower = fl;
+        }
+      }
+
+      if (projectorFace.timer > 0) {
+        projectorFace.timer--;
+        if (projectorFace.trackedFlower && appState.floatingFlowers.includes(projectorFace.trackedFlower)) {
+          const dx = projectorFace.trackedFlower.x - cx;
+          const dy = (projectorFace.trackedFlower.currentY || cy) - cy;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          projectorFace.targetLookX = (dx / dist) * 18;
+          projectorFace.targetLookY = (dy / dist) * 13;
+        }
+      } else {
+        projectorFace.expression = 'smile';
+        projectorFace.trackedFlower = null;
+
+        // สลับเลือกดอกไม้บนจอเพื่อหันตามองตามเป็นระยะ เหมือนเด็กขี้สงสัย
+        if (appState.floatingFlowers.length > 0) {
+          if (
+            appState.time >= projectorFace.nextGlanceTime ||
+            !projectorFace.glanceFlower ||
+            !appState.floatingFlowers.includes(projectorFace.glanceFlower)
+          ) {
+            if (closestFlower && Math.random() < 0.6) {
+              projectorFace.glanceFlower = closestFlower;
+            } else {
+              projectorFace.glanceFlower = appState.floatingFlowers[Math.floor(Math.random() * appState.floatingFlowers.length)];
+            }
+            projectorFace.nextGlanceTime = appState.time + (2.0 + Math.random() * 2.4);
+          }
+
+          const targetFl = projectorFace.glanceFlower;
+          const dx = targetFl.x - cx;
+          const dy = (targetFl.currentY || cy) - cy;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          projectorFace.targetLookX = (dx / dist) * 16 + Math.sin(appState.time * 2.1) * 2.5;
+          projectorFace.targetLookY = (dy / dist) * 11 + Math.cos(appState.time * 1.7) * 2;
+        } else {
+          projectorFace.targetLookX = Math.sin(appState.time * 1.2) * 7;
+          projectorFace.targetLookY = Math.cos(appState.time * 0.9) * 5;
+        }
+      }
+
+      projectorFace.lookX += (projectorFace.targetLookX - projectorFace.lookX) * 0.11;
+      projectorFace.lookY += (projectorFace.targetLookY - projectorFace.lookY) * 0.11;
+
+      // จังหวะกระพริบตาธรรมชาติ
+      projectorFace.blinkTimer -= 0.016;
+      if (projectorFace.blinkTimer <= 0) {
+        if (!projectorFace.isBlinking) {
+          projectorFace.isBlinking = true;
+          projectorFace.blinkTimer = 0.13;
+        } else {
+          projectorFace.isBlinking = false;
+          projectorFace.blinkTimer = 2.4 + Math.random() * 2.6;
+        }
+      }
+
+      if (projectorFace.ringAlpha > 0.01) {
+        projectorFace.ringRadius += 3.5;
+        projectorFace.ringAlpha *= 0.955;
+        pCtx.save();
+        pCtx.strokeStyle = `rgba(244, 114, 182, ${projectorFace.ringAlpha})`;
+        pCtx.lineWidth = 4;
+        pCtx.shadowColor = '#f472b6';
+        pCtx.shadowBlur = 20;
+        pCtx.beginPath();
+        pCtx.arc(cx, cy, projectorFace.ringRadius, 0, Math.PI * 2);
+        pCtx.stroke();
+        pCtx.restore();
+      }
+
+      // ท่าทางดุ๊กดิ๊กขยับตัวและเอียงหัวตามทิศที่มองเหมือนเด็กมีชีวิตชีวา
+      const playfulBobY = Math.sin(appState.time * 2.8) * 6;
+      const headTilt = (projectorFace.lookX / 22) * 0.11 + Math.sin(appState.time * 1.9) * 0.035;
+
+      pCtx.translate(cx + projectorFace.lookX * 0.85, cy + projectorFace.lookY * 0.75 + playfulBobY);
+      pCtx.rotate(headTilt);
+      pCtx.scale(projectorFace.scale, projectorFace.scale);
+
+      const expr = projectorFace.expression;
+      const eyeSpacing = 96;
+      const eyeY = -40;
+      const pupilShiftX = projectorFace.lookX * 0.85;
+      const pupilShiftY = projectorFace.lookY * 0.85;
+
+      const proximityRadius = Math.min(w, h) * 0.34;
+      const isFlowerNear = closestFlower && closestDist < proximityRadius;
+      const activeExpr = isFlowerNear
+        ? (closestDist < proximityRadius * 0.55 ? 'starry' : 'joy')
+        : expr;
+
+      pCtx.fillStyle = (projectorFace.timer > 0 || isFlowerNear) ? 'rgba(244, 114, 182, 0.85)' : 'rgba(244, 114, 182, 0.65)';
+      pCtx.beginPath();
+      pCtx.ellipse(-eyeSpacing - 16, eyeY + 54, 28, 16, 0.1, 0, Math.PI * 2);
+      pCtx.ellipse(eyeSpacing + 16, eyeY + 54, 28, 16, -0.1, 0, Math.PI * 2);
+      pCtx.fill();
+
+      pCtx.strokeStyle = '#29180c';
+      pCtx.lineWidth = 6;
+      pCtx.lineCap = 'round';
+
+      pCtx.beginPath();
+      if (activeExpr === 'wow' || activeExpr === 'sleepy') {
+        pCtx.arc(-eyeSpacing, eyeY - 55, 16, Math.PI, 0, false);
+      } else if (activeExpr === 'joy' || activeExpr === 'starry') {
+        pCtx.moveTo(-eyeSpacing - 22, eyeY - 42);
+        pCtx.quadraticCurveTo(-eyeSpacing, eyeY - 58, -eyeSpacing + 22, eyeY - 44);
+      } else {
+        pCtx.moveTo(-eyeSpacing - 20, eyeY - 45);
+        pCtx.quadraticCurveTo(-eyeSpacing, eyeY - 52, -eyeSpacing + 20, eyeY - 45);
+      }
+      pCtx.stroke();
+
+      pCtx.beginPath();
+      if (activeExpr === 'wow' || activeExpr === 'sleepy') {
+        pCtx.arc(eyeSpacing, eyeY - 55, 16, Math.PI, 0, false);
+      } else if (activeExpr === 'joy' || activeExpr === 'starry') {
+        pCtx.moveTo(eyeSpacing - 22, eyeY - 44);
+        pCtx.quadraticCurveTo(eyeSpacing, eyeY - 58, eyeSpacing + 22, eyeY - 42);
+      } else {
+        pCtx.moveTo(eyeSpacing - 20, eyeY - 45);
+        pCtx.quadraticCurveTo(eyeSpacing, eyeY - 52, eyeSpacing + 20, eyeY - 45);
+      }
+      pCtx.stroke();
+
+      pCtx.fillStyle = '#0f172a';
+      if (activeExpr === 'starry') {
+        [-eyeSpacing, eyeSpacing].forEach(ex => {
+          pCtx.save();
+          pCtx.translate(ex + pupilShiftX * 0.5, eyeY + pupilShiftY * 0.5);
+          pCtx.beginPath();
+          pCtx.arc(0, 0, 26, 0, Math.PI * 2);
+          pCtx.fill();
+
+          pCtx.fillStyle = '#fef08a';
+          pCtx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const r = i % 2 === 0 ? 15 : 5;
+            const a = (i * Math.PI) / 4;
+            if (i === 0) pCtx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+            else pCtx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          }
+          pCtx.closePath();
+          pCtx.fill();
+          pCtx.restore();
+          pCtx.fillStyle = '#0f172a';
+        });
+      } else if (activeExpr === 'laugh') {
+        [-eyeSpacing, eyeSpacing].forEach(ex => {
+          pCtx.strokeStyle = '#0f172a';
+          pCtx.lineWidth = 7;
+          pCtx.lineCap = 'round';
+          pCtx.beginPath();
+          pCtx.arc(ex, eyeY + 8, 22, Math.PI, 0, false);
+          pCtx.stroke();
+        });
+      } else {
+        [-eyeSpacing, eyeSpacing].forEach(ex => {
+          if (projectorFace.isBlinking) {
+            pCtx.strokeStyle = '#0f172a';
+            pCtx.lineWidth = 6.5;
+            pCtx.lineCap = 'round';
+            pCtx.beginPath();
+            pCtx.arc(ex + pupilShiftX * 0.45, eyeY + pupilShiftY * 0.45 + 4, 21, Math.PI * 1.1, Math.PI * 1.9, false);
+            pCtx.stroke();
+          } else {
+            pCtx.beginPath();
+            pCtx.arc(ex + pupilShiftX * 0.5, eyeY + pupilShiftY * 0.5, 25, 0, Math.PI * 2);
+            pCtx.fill();
+            // ประกายตาขาวคู่ขยับตามสายตาที่มองดอกไม้
+            pCtx.fillStyle = '#ffffff';
+            pCtx.beginPath();
+            pCtx.arc(ex - 7 + pupilShiftX * 0.78, eyeY - 7 + pupilShiftY * 0.78, 9.5, 0, Math.PI * 2);
+            pCtx.arc(ex + 8 + pupilShiftX * 0.78, eyeY + 8 + pupilShiftY * 0.78, 4.5, 0, Math.PI * 2);
+            pCtx.fill();
+            pCtx.fillStyle = '#0f172a';
+          }
+        });
+      }
+
+      pCtx.fillStyle = '#fb7185';
+      pCtx.beginPath();
+      pCtx.moveTo(pupilShiftX * 0.25, eyeY + 16 + pupilShiftY * 0.2);
+      pCtx.lineTo(-10 + pupilShiftX * 0.25, eyeY + 32 + pupilShiftY * 0.2);
+      pCtx.lineTo(10 + pupilShiftX * 0.25, eyeY + 32 + pupilShiftY * 0.2);
+      pCtx.closePath();
+      pCtx.fill();
+
+      pCtx.strokeStyle = '#1c1917';
+      pCtx.lineWidth = 6;
+      pCtx.lineCap = 'round';
+      pCtx.lineJoin = 'round';
+
+      if (activeExpr === 'laugh' || activeExpr === 'joy' || activeExpr === 'starry') {
+        pCtx.fillStyle = '#1c1917';
+        pCtx.beginPath();
+        pCtx.moveTo(-36, eyeY + 44);
+        pCtx.quadraticCurveTo(0, eyeY + 95, 36, eyeY + 44);
+        pCtx.closePath();
+        pCtx.fill();
+        pCtx.fillStyle = '#ffffff';
+        pCtx.beginPath();
+        if (typeof pCtx.roundRect === 'function') {
+          pCtx.roundRect(-24, eyeY + 44, 48, 12, [0, 0, 8, 8]);
+        } else {
+          pCtx.rect(-24, eyeY + 44, 48, 12);
+        }
+        pCtx.fill();
+      } else if (activeExpr === 'wow') {
+        pCtx.fillStyle = '#1c1917';
+        pCtx.beginPath();
+        pCtx.ellipse(0, eyeY + 54, 18, 24, 0, 0, Math.PI * 2);
+        pCtx.fill();
+      } else {
+        pCtx.beginPath();
+        pCtx.arc(0, eyeY + 42, 26, 0, Math.PI, false);
+        pCtx.stroke();
+      }
+
+      pCtx.restore();
+
+      for (let i = faceParticles.length - 1; i >= 0; i--) {
+        const fp = faceParticles[i];
+        fp.x += fp.vx;
+        fp.y += fp.vy;
+        fp.alpha -= fp.decay;
+
+        if (fp.alpha <= 0) {
+          faceParticles.splice(i, 1);
+          continue;
+        }
+
+        pCtx.save();
+        pCtx.globalAlpha = Math.max(0, fp.alpha);
+        pCtx.fillStyle = fp.color;
+
+        if (fp.type === 'sparkle') {
+          pCtx.beginPath();
+          for (let s = 0; s < 8; s++) {
+            const r = s % 2 === 0 ? fp.size : fp.size * 0.4;
+            const a = (s * Math.PI) / 4;
+            if (s === 0) pCtx.moveTo(fp.x + Math.cos(a) * r, fp.y + Math.sin(a) * r);
+            else pCtx.lineTo(fp.x + Math.cos(a) * r, fp.y + Math.sin(a) * r);
+          }
+          pCtx.closePath();
+          pCtx.fill();
+        } else {
+          pCtx.beginPath();
+          pCtx.translate(fp.x, fp.y);
+          const hSize = fp.size * 0.7;
+          pCtx.moveTo(0, hSize * 0.3);
+          pCtx.bezierCurveTo(-hSize, -hSize * 0.6, -hSize * 0.5, -hSize * 1.3, 0, -hSize * 0.5);
+          pCtx.bezierCurveTo(hSize * 0.5, -hSize * 1.3, hSize, -hSize * 0.6, 0, hSize * 0.3);
+          pCtx.fill();
+        }
+
+        pCtx.restore();
+      }
+    }
+
+    function renderProjectorLoop() {
+      try {
+        appState.time += 0.016;
+        const w = projectorCanvas.width || window.innerWidth;
+        const h = projectorCanvas.height || window.innerHeight;
+
+        if (projectorCanvas.width === 0 || projectorCanvas.height === 0) {
+          resizeProjector();
+        }
+
+        pCtx.clearRect(0, 0, w, h);
+
+        if (webcamVideo && webcamVideo.readyState >= 2) {
+          const vw = webcamVideo.videoWidth || 1280;
+          const vh = webcamVideo.videoHeight || 720;
+          const scale = Math.max(w / vw, h / vh);
+          const dw = vw * scale;
+          const dh = vh * scale;
+          const ox = (w - dw) / 2;
+          const oy = (h - dh) / 2;
+
+          pCtx.save();
+          pCtx.drawImage(webcamVideo, ox, oy, dw, dh);
+          pCtx.fillStyle = 'rgba(4, 7, 22, 0.62)';
+          pCtx.fillRect(0, 0, w, h);
+          pCtx.restore();
+        } else {
+          const bg = pCtx.createLinearGradient(0, 0, w * 0.85, h);
+          bg.addColorStop(0, '#040714');
+          bg.addColorStop(0.45, '#0b1126');
+          bg.addColorStop(0.8, '#151030');
+          bg.addColorStop(1, '#06151f');
+          pCtx.fillStyle = bg;
+          pCtx.fillRect(0, 0, w, h);
+        }
+
+        // บรรยากาศตอนกลางคืน: พระจันทร์เสี้ยวและหมู่ดาวระยิบระยับบนจอฉาย
+        const minDim = Math.min(w, h);
+        const moonX = w * 0.86;
+        const moonY = h * 0.14;
+        const moonR = Math.max(22, minDim * 0.042);
+
+        pCtx.save();
+        pCtx.shadowColor = 'rgba(254, 240, 138, 0.85)';
+        pCtx.shadowBlur = 28;
+        pCtx.fillStyle = '#fef9c3';
+        pCtx.beginPath();
+        pCtx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+        pCtx.fill();
+        pCtx.shadowBlur = 0;
+        pCtx.fillStyle = '#090e21';
+        pCtx.beginPath();
+        pCtx.arc(moonX - moonR * 0.36, moonY - moonR * 0.22, moonR * 0.86, 0, Math.PI * 2);
+        pCtx.fill();
+        pCtx.restore();
+
+        for (let stIdx = 0; stIdx < 42; stIdx++) {
+          const sx = ((stIdx * 181.7) % 100) / 100 * w;
+          const sy = ((stIdx * 93.1) % 72) / 100 * h;
+          const sr = (stIdx % 3 === 0) ? 2.4 : 1.5;
+          const sAlpha = 0.3 + 0.7 * Math.abs(Math.sin(appState.time * (1.8 + (stIdx % 4) * 0.45) + stIdx));
+          pCtx.fillStyle = stIdx % 4 === 0 ? `rgba(254, 240, 138, ${sAlpha})` : `rgba(255, 255, 255, ${sAlpha})`;
+          pCtx.beginPath();
+          pCtx.arc(sx, sy, sr, 0, Math.PI * 2);
+          pCtx.fill();
+        }
+
+        drawCentralFace(w, h);
+
+        const flowers = appState.floatingFlowers;
+        const activePositions = [];
+
+        for (let i = 0; i < flowers.length; i++) {
+          const fl = flowers[i];
+          fl.progress += fl.speed * appState.floatSpeedMultiplier;
+
+          if (appState.floatPattern === 'rise') {
+            if (fl.progress > 1) {
+              fl.progress = 0;
+              fl.x = Math.random() * (w * 0.8) + w * 0.1;
+            }
+            const swayX = Math.sin(appState.time * fl.wobbleFreq * 1.4 + fl.wobbleOffset) * fl.wobbleDist;
+            const originX = (fl.startX > 0 && fl.startX < w) ? fl.startX : (w * 0.15 + ((i * 197) % Math.max(1, w * 0.7)));
+            fl.x = originX + swayX;
+            fl.currentY = (h + 140) - fl.progress * (h + 280);
+          } else if (appState.floatPattern === 'orbit') {
+            const orbitAngle = appState.time * 0.35 * appState.floatSpeedMultiplier + fl.wobbleOffset + i * 1.1;
+            const rx = Math.min(w, h) * 0.34 + (i % 3) * 35;
+            const ry = Math.min(w, h) * 0.24 + (i % 2) * 25;
+            fl.x = w / 2 + Math.cos(orbitAngle) * rx;
+            fl.currentY = h / 2 + Math.sin(orbitAngle) * ry;
+          } else {
+            if (fl.progress > 1) {
+              fl.progress = 0;
+              fl.startX = fl.startX < 0 ? -180 : w + 180;
+              fl.targetX = fl.startX < 0 ? w + 180 : -180;
+              fl.y = Math.random() * (h * 0.7) + h * 0.15;
+            }
+
+            const baseX = fl.startX + (fl.targetX - fl.startX) * fl.progress;
+            const verticalBob = Math.sin(appState.time * fl.wobbleFreq + fl.wobbleOffset) * fl.wobbleDist;
+            fl.x = baseX + (fl.vx * 30);
+            fl.currentY = fl.y + verticalBob + (fl.vy * 20);
+          }
+
+          activePositions.push(fl);
+        }
+
+        for (let i = 0; i < activePositions.length; i++) {
+          for (let j = i + 1; j < activePositions.length; j++) {
+            const f1 = activePositions[i];
+            const f2 = activePositions[j];
+            const dx = f2.x - f1.x;
+            const dy = f2.currentY - f1.currentY;
+            const dist = Math.hypot(dx, dy);
+            const minDist = (f1.size + f2.size) * 0.38;
+
+            if (dist < minDist && dist > 0) {
+              const overlap = (minDist - dist) / minDist;
+              const pushX = (dx / dist) * overlap * 0.75;
+              const pushY = (dy / dist) * overlap * 0.75;
+              f1.x -= pushX;
+              f1.currentY -= pushY;
+              f2.x += pushX;
+              f2.currentY += pushY;
+            }
+          }
+        }
+
+        for (let i = 0; i < flowers.length; i++) {
+          const fl = flowers[i];
+          fl.rot += fl.vRot;
+
+          if (fl.popScale < fl.targetScale) {
+            fl.popScale += (fl.targetScale - fl.popScale) * 0.08;
+          }
+          if (fl.alpha < 1) {
+            fl.alpha += 0.04;
+          }
+
+          const breatheMultiplier = 1 + Math.sin(appState.time * fl.breatheSpeed + fl.breatheOffset) * fl.breatheAmount;
+          const currentScale = fl.popScale * breatheMultiplier;
+
+          pCtx.save();
+          pCtx.globalAlpha = fl.alpha;
+          pCtx.translate(fl.x, fl.currentY);
+          pCtx.rotate(fl.rot);
+          pCtx.scale(currentScale, currentScale);
+          pCtx.shadowColor = 'rgba(244, 114, 182, 0.85)';
+          pCtx.shadowBlur = 30;
+          pCtx.drawImage(fl.img, -fl.size / 2, -fl.size / 2, fl.size, fl.size);
+          pCtx.restore();
+        }
+      } catch (err) {
+        console.error('Projector render frame error:', err);
+      }
+
+      requestAnimationFrame(renderProjectorLoop);
+    }
+
+    function bootProjectorApp() {
+      if (appState._booted) return;
+      appState._booted = true;
+
+      try {
+        resizeProjector();
+        updateQrCodeDisplay(urlParams.get('coloringUrl') || '');
+        setupLocalBroadcast();
+        pollLatestFlowerFallback();
+        setInterval(pollLatestFlowerFallback, 250);
+        initCloudSync();
+        initWebcamBackground();
+        seedStarterFloatingFlowers();
+        renderProjectorLoop();
+      } catch (err) {
+        console.error('Boot error:', err);
+      }
+    }
+
+    if (document.readyState === 'complete') {
+      bootProjectorApp();
+    } else {
+      window.addEventListener('load', bootProjectorApp);
+    }
+
+    setInterval(() => {
+      triggerRandomAmbientQuote();
+    }, 8500);
+  </script>
+</body>
+</html>
